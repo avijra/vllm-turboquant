@@ -469,7 +469,7 @@ class TurboQuantState:
         self.centroids = centroids
         self.boundaries = boundaries
 
-        self._norm_caches: dict[tuple[int, int, int], torch.Tensor] = {}
+        self._norm_caches: dict[int, torch.Tensor] = {}
         self._use_triton = HAS_TRITON and device.type == "cuda"
 
     def rotate_forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -487,14 +487,18 @@ class TurboQuantState:
     def get_norm_cache(
         self, num_blocks: int, block_size: int, kv_idx: int,
     ) -> torch.Tensor:
-        key = (num_blocks, block_size, kv_idx)
-        if key not in self._norm_caches:
-            self._norm_caches[key] = torch.zeros(
-                num_blocks * block_size * self.num_kv_heads,
+        needed = num_blocks * block_size * self.num_kv_heads
+        buf = self._norm_caches.get(kv_idx)
+        if buf is None or buf.numel() < needed:
+            new_buf = torch.zeros(
+                needed,
                 dtype=torch.float32,
                 device=self.device,
             )
-        return self._norm_caches[key]
+            if buf is not None:
+                new_buf[:buf.numel()] = buf
+            self._norm_caches[kv_idx] = new_buf
+        return self._norm_caches[kv_idx][:needed]
 
 
 # ---------------------------------------------------------------------------
@@ -553,7 +557,7 @@ def turboquant_reshape_and_cache(
         indices = torch.bucketize(rotated, boundaries)
         packed = _pytorch_pack(indices, head_size, bit_width)
 
-        cache[block_idx, block_off] = packed[valid].to(torch.uint8)
+        cache[block_idx, block_off] = packed[valid].to(cache.dtype)
 
         flat_base = (
             block_idx * block_size * num_heads

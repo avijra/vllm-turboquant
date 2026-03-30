@@ -135,10 +135,7 @@ class FlashAttentionBackend(AttentionBackend):
     ) -> tuple[int, ...]:
         if block_size % 16 != 0:
             raise ValueError("Block size must be a multiple of 16.")
-        last_dim = head_size
-        if cache_dtype_str == "turboquant":
-            last_dim = packed_dim(head_size, TURBOQUANT_BIT_WIDTH)
-        return (2, num_blocks, block_size, num_kv_heads, last_dim)
+        return (2, num_blocks, block_size, num_kv_heads, head_size)
 
     @staticmethod
     def get_kv_cache_stride_order(

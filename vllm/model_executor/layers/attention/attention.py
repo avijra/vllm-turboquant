@@ -561,11 +561,16 @@ class Attention(nn.Module, AttentionLayerBase):
                 spec_head_size = packed_dim(
                     self.head_size, TURBOQUANT_BIT_WIDTH,
                 )
+            spec_head_size_v = self.head_size_v
+            if cache_cfg.cache_dtype == "turboquant" and spec_head_size_v is not None:
+                spec_head_size_v = packed_dim(
+                    spec_head_size_v, TURBOQUANT_BIT_WIDTH,
+                )
             return FullAttentionSpec(
                 block_size=block_size,
                 num_kv_heads=self.num_kv_heads,
                 head_size=spec_head_size,
-                head_size_v=self.head_size_v,
+                head_size_v=spec_head_size_v,
                 dtype=self.kv_cache_torch_dtype,
             )
 
